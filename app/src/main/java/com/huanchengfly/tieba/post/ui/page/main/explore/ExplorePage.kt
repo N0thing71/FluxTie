@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
@@ -29,15 +30,14 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.Button
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Tab
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -70,11 +70,12 @@ import com.huanchengfly.tieba.post.arch.emitGlobalEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
+import com.huanchengfly.tieba.post.ui.page.destinations.LoginPageDestination
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.explore.concern.ConcernPage
-import com.huanchengfly.tieba.post.ui.page.main.explore.hot.HotPage
-import com.huanchengfly.tieba.post.ui.page.main.explore.personalized.PersonalizedPage
 import com.huanchengfly.tieba.post.ui.widgets.compose.ActionItem
+import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyIllustration
+import com.huanchengfly.tieba.post.ui.widgets.compose.EmptyState
 import com.huanchengfly.tieba.post.ui.widgets.compose.LazyLoadHorizontalPager
 import com.huanchengfly.tieba.post.ui.widgets.compose.PagerTabIndicator
 import com.huanchengfly.tieba.post.ui.widgets.compose.TabRow
@@ -229,7 +230,7 @@ fun ExplorePage() {
 
     val loggedIn = remember(account) { account != null }
 
-    val pages = remember {
+    val pages = remember(loggedIn) {
         listOfNotNull(
             if (loggedIn) ExplorePageItem(
                 "concern",
@@ -237,27 +238,18 @@ fun ExplorePage() {
                 { TabText(text = stringResource(id = R.string.title_concern), selected = it) },
                 { ConcernPage() }
             ) else null,
-            ExplorePageItem(
-                "personalized",
-                icon = Icons.Rounded.AutoAwesome,
-                { TabText(text = stringResource(id = R.string.title_personalized), selected = it) },
-                { PersonalizedPage() }
-            ),
-            ExplorePageItem(
-                "hot",
-                icon = Icons.Rounded.LocalFireDepartment,
-                { TabText(text = stringResource(id = R.string.title_hot), selected = it) },
-                { HotPage() }
-            ),
         ).toImmutableList()
     }
-    val pagerState = rememberPagerState(initialPage = if (account != null) 1 else 0) { pages.size }
+    // 空列表时 Pager 仍需要一个合法页数，实际内容由下方登录空态接管
+    val pagerState = rememberPagerState(initialPage = 0) { pages.size.coerceAtLeast(1) }
     val coroutineScope = rememberCoroutineScope()
 
     onGlobalEvent<GlobalEvent.Refresh>(
         filter = { it.key == "explore" }
     ) {
-        coroutineScope.emitGlobalEvent(GlobalEvent.Refresh(pages[pagerState.currentPage].id))
+        pages.getOrNull(pagerState.currentPage)?.let { page ->
+            coroutineScope.emitGlobalEvent(GlobalEvent.Refresh(page.id))
+        }
     }
 
     var heightOffset by rememberSaveable { mutableFloatStateOf(0f) }
@@ -342,33 +334,53 @@ fun ExplorePage() {
                         )
                     }
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(color = ExtendedTheme.colors.topBar),
-                ) {
-                    ExplorePageTab(
-                        pagerState = pagerState,
-                        pages = pages,
-                        collapseFraction = collapseFraction
-                    )
+                // 只剩「关注」一栏时不再绘制顶部栏目条
+                if (pages.size > 1) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(color = ExtendedTheme.colors.topBar),
+                    ) {
+                        ExplorePageTab(
+                            pagerState = pagerState,
+                            pages = pages,
+                            collapseFraction = collapseFraction
+                        )
+                    }
                 }
             }
         },
         modifier = Modifier.fillMaxSize(),
     ) { paddingValues ->
-        LazyLoadHorizontalPager(
-            // 呼吸位在各子页列表的 contentPadding 上(Pager 的 contentPadding 会裁剪页面视口)
-            contentPadding = paddingValues,
-            state = pagerState,
-            key = { pages[it].id },
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(headerNestedScrollConnection),
-            verticalAlignment = Alignment.Top,
-            userScrollEnabled = true,
-        ) {
-            pages[it].content()
+        if (pages.isEmpty()) {
+            EmptyState(
+                title = stringResource(id = R.string.title_empty_login),
+                subtitle = stringResource(id = R.string.explore_empty_login),
+                illustration = EmptyIllustration.Astronaut,
+                modifier = Modifier.padding(paddingValues),
+                actions = {
+                    Button(
+                        onClick = { navigator.navigate(LoginPageDestination) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(text = stringResource(id = R.string.button_login))
+                    }
+                }
+            )
+        } else {
+            LazyLoadHorizontalPager(
+                // 呼吸位在各子页列表的 contentPadding 上(Pager 的 contentPadding 会裁剪页面视口)
+                contentPadding = paddingValues,
+                state = pagerState,
+                key = { pages[it].id },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(headerNestedScrollConnection),
+                verticalAlignment = Alignment.Top,
+                userScrollEnabled = true,
+            ) {
+                pages[it].content()
+            }
         }
     }
 }
