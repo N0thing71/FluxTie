@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -51,7 +50,6 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.MyLazyColumn
 import com.huanchengfly.tieba.post.ui.widgets.compose.Sizes
 import com.huanchengfly.tieba.post.ui.widgets.compose.debounceClickable
 import com.huanchengfly.tieba.post.ui.widgets.compose.states.StateScreen
-import kotlinx.collections.immutable.persistentListOf
 
 @OptIn(ExperimentalMaterialApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -80,16 +78,9 @@ fun SearchForumPage(
         prop1 = SearchForumUiState::exactMatchForum,
         initial = null
     )
-    val fuzzyMatchForumList by viewModel.uiState.collectPartialAsState(
-        prop1 = SearchForumUiState::fuzzyMatchForumList,
-        initial = persistentListOf()
-    )
 
     val showExactMatchResult by remember {
         derivedStateOf { exactMatchForum != null }
-    }
-    val showFuzzyMatchResult by remember {
-        derivedStateOf { fuzzyMatchForumList.isNotEmpty() }
     }
 
     val pullRefreshState = rememberPullRefreshState(
@@ -98,7 +89,7 @@ fun SearchForumPage(
     )
 
     val isEmpty by remember {
-        derivedStateOf { !showExactMatchResult && !showFuzzyMatchResult }
+        derivedStateOf { !showExactMatchResult }
     }
 
     onGlobalEvent<SearchUiEvent.KeywordChanged> {
@@ -153,29 +144,6 @@ fun SearchForumPage(
                             item = exactMatchForum!!,
                             onClick = {
                                 navigator.navigate(ForumPageDestination(exactMatchForum!!.forumName.orEmpty()))
-                            }
-                        )
-                    }
-                }
-                if (showFuzzyMatchResult) {
-                    stickyHeader(key = "FuzzyMatchHeader") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ExtendedTheme.colors.background)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Chip(
-                                text = stringResource(id = R.string.title_fuzzy_match),
-                                invertColor = false
-                            )
-                        }
-                    }
-                    items(fuzzyMatchForumList) {
-                        SearchForumItem(
-                            item = it,
-                            onClick = {
-                                navigator.navigate(ForumPageDestination(it.forumName.orEmpty()))
                             }
                         )
                     }

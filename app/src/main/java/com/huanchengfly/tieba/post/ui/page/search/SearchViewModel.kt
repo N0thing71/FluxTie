@@ -3,8 +3,6 @@ package com.huanchengfly.tieba.post.ui.page.search
 import com.huanchengfly.tieba.post.App
 import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.utils.DatabaseUtil
-import com.huanchengfly.tieba.post.api.TiebaApi
-import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugResponse
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorCode
 import com.huanchengfly.tieba.post.api.retrofit.exception.getErrorMessage
 import com.huanchengfly.tieba.post.arch.BaseViewModel
@@ -70,8 +68,6 @@ class SearchViewModel :
                     .flatMapConcat { it.producePartialChange() },
                 intentFlow.filterIsInstance<SearchUiIntent.SubmitKeyword>()
                     .flatMapConcat { it.producePartialChange() },
-                intentFlow.filterIsInstance<SearchUiIntent.KeywordInputChanged>()
-                    .flatMapConcat { it.producePartialChange() },
             )
 
         private fun produceInitPartialChange() = flow<SearchPartialChange.Init> {
@@ -109,20 +105,6 @@ class SearchViewModel :
                 }
                 .map { SearchPartialChange.SubmitKeyword(it) }
 
-        private fun SearchUiIntent.KeywordInputChanged.producePartialChange() =
-            if (keyword.isNotBlank()) {
-                TiebaApi.getInstance().searchSuggestionsFlow(keyword)
-                    .map<SearchSugResponse, SearchPartialChange.KeywordInputChanged> {
-                        SearchPartialChange.KeywordInputChanged.Success(
-                            it.data_?.list ?: listOf()
-                        )
-                    }
-                    .catch {
-                        emit(SearchPartialChange.KeywordInputChanged.Failure(it.getErrorMessage()))
-                    }
-            } else {
-                flowOf(SearchPartialChange.KeywordInputChanged.Success(emptyList()))
-            }
     }
 }
 
@@ -134,8 +116,6 @@ sealed interface SearchUiIntent : UiIntent {
     data class DeleteSearchHistory(val id: Long) : SearchUiIntent
 
     data class SubmitKeyword(val keyword: String) : SearchUiIntent
-
-    data class KeywordInputChanged(val keyword: String) : SearchUiIntent
 }
 
 sealed interface SearchPartialChange : PartialChange<SearchUiState> {
@@ -183,10 +163,7 @@ sealed interface SearchPartialChange : PartialChange<SearchUiState> {
     data class SubmitKeyword(val keyword: String) : SearchPartialChange {
         override fun reduce(oldState: SearchUiState): SearchUiState {
             if (keyword.isEmpty()) {
-                return oldState.copy(
-                    isKeywordEmpty = true,
-                    suggestions = persistentListOf()
-                )
+                return oldState.copy(isKeywordEmpty = true)
             }
             val newSearchHistories = (oldState.searchHistories
                 .filterNot { it.content == keyword } + SearchHistory(content = keyword))
@@ -199,25 +176,12 @@ sealed interface SearchPartialChange : PartialChange<SearchUiState> {
         }
     }
 
-    sealed class KeywordInputChanged : SearchPartialChange {
-        override fun reduce(oldState: SearchUiState): SearchUiState = when (this) {
-            is Success -> oldState.copy(suggestions = suggestions.toImmutableList())
-            is Failure -> oldState
-        }
-
-        data class Success(val suggestions: List<String>) : KeywordInputChanged()
-
-        data class Failure(
-            val errorMessage: String,
-        ) : KeywordInputChanged()
-    }
 }
 
 data class SearchUiState(
     val keyword: String = "",
     val isKeywordEmpty: Boolean = true,
     val searchHistories: ImmutableList<SearchHistory> = persistentListOf(),
-    val suggestions: ImmutableList<String> = persistentListOf(),
 ) : UiState
 
 sealed interface SearchUiEvent : UiEvent {
